@@ -18,6 +18,7 @@ An optional, self-hosted [Model Context Protocol (MCP)](https://modelcontextprot
 - [MCP Tools](#mcp-tools)
 - [Example prompts](#example-prompts)
 - [Configuration reference](#configuration-reference)
+- [Authentication](#authentication)
 - [Project structure](#project-structure)
 - [Schema compatibility](#schema-compatibility)
 - [Troubleshooting](#troubleshooting)
@@ -855,6 +856,7 @@ Override these if your garmin-grafana schema uses different measurement names:
 | `MCP_PORT` | `8765` | Bind port |
 | `MCP_TRANSPORT` | `http` | Set to `stdio` for subprocess clients (Claude Desktop, Cursor, Windsurf). Leave unset for all HTTP deployments — both SSE and Streamable HTTP are always active. |
 | `ALLOWED_HOSTS` | *(empty)* | DNS-rebinding allow-list (e.g. `pi5.local:*,localhost:*`) |
+| `MCP_API_TOKEN` | *(empty)* | Bearer token for authentication. If set, all requests must include `Authorization: Bearer <token>`. If unset, the server is open. The `/health` endpoint is always public regardless. |
 
 ### Timezone
 
@@ -877,6 +879,26 @@ QUERY_TIMEZONE=Europe/Athens
 This injects InfluxQL's `tz()` clause into daily and weekly aggregate queries and converts timestamps to local dates in the normalizer layer. Activity queries (which use actual event timestamps) are not affected.
 
 > **UTC users:** No action needed — the default `UTC` preserves existing behaviour.
+
+---
+
+## Authentication
+
+The server supports optional Bearer token authentication. If `MCP_API_TOKEN` is set, every request must include a matching `Authorization: Bearer <token>` header. If the variable is unset, the server accepts all connections — convenient for local development, but not recommended for internet-facing deployments.
+
+To generate a secure token:
+
+```bash
+openssl rand -hex 32
+```
+
+Then add it to your `.env`:
+
+```env
+MCP_API_TOKEN=your-generated-token
+```
+
+And configure your MCP client to send the corresponding header.
 
 ---
 
@@ -941,6 +963,7 @@ Then update the corresponding `MEASUREMENT_*` variables in your `.env`.
 | stdio mode not working | Missing `MCP_TRANSPORT=stdio` | Run `MCP_TRANSPORT=stdio python server.py` — uvicorn is not used in stdio mode |
 | `/sse` returns 404 | Old deployment cached in container | Rebuild and redeploy: `docker compose up -d --build` |
 | Tools not appearing in client | Client connected before server started | Restart the MCP client |
+| `{"error": "Unauthorized"}` on all requests | `MCP_API_TOKEN` is set but the client isn't sending it | Add `Authorization: Bearer <token>` to your MCP client's header configuration |
 
 ---
 

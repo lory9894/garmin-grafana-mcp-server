@@ -864,24 +864,33 @@ def _print_banner() -> None:
 # ---------------------------------------------------------------------------
 # Auth middleware
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Token-in-path middleware
+# ---------------------------------------------------------------------------
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 _API_TOKEN = os.getenv("MCP_API_TOKEN", "")
 
-class _BearerAuthMiddleware(BaseHTTPMiddleware):
+class _TokenPathMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # /health remains pubblic
-        if request.url.path == "/health":
-            return await call_next(request)
-        auth = request.headers.get("Authorization", "")
-        #if token is not set precede without checking
-        if _API_TOKEN and (not auth.startswith("Bearer ") or auth[7:] != _API_TOKEN):
-            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+        if _API_TOKEN:
+            parts = request.url.path.strip("/").split("/", 1)
+            token = parts[0]
+            remainder = "/" + parts[1] if len(parts) > 1 else "/"
+            if token != _API_TOKEN:
+                return _JSONResponse({"error": "Unauthorized"}, status_code=401)
+            # Rewrite the path stripping the token segment
+            request.scope["path"] = remainder
+            request.scope["raw_path"] = remainder.encode()
         return await call_next(request)
 
 from starlette.applications import Starlette
-app = Starlette(routes=[], middleware=[Middleware(_BearerAuthMiddleware)],lifespan=lifespan)
+app = Starlette(
+    routes=[],
+    middleware=[Middleware(_TokenPathMiddleware)],
+    lifespan=lifespan,
+)
 app.mount("/", app=root_app)
 
 # ---------------------------------------------------------------------------
